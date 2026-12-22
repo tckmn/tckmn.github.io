@@ -544,7 +544,7 @@ define("file", ["require", "exports", "data", "courier", "stamp"], function (req
             this.emoji = { [Schema.LOCAL]: '🏠', [Schema.SERVER]: '🌐' };
             this.pending = undefined;
             this.ws = undefined;
-            this.wscb = _ => { };
+            this.wscb = () => { };
             this.db = undefined;
             this.dbto = undefined;
             this.currentDocument = undefined;
@@ -767,7 +767,7 @@ define("data", ["require", "exports", "measure", "courier", "bitstream", "file",
     exports.serializeChanges = serializeChanges;
     exports.deserializeChanges = deserializeChanges;
     function encode(x, y) {
-        return (x << 16) | (y & 0xffff);
+        return ((x << 16) | (y & 0xffff)) >>> 0;
     }
     function decode(n) {
         return [n >> 16, n << 16 >> 16];
@@ -1137,7 +1137,18 @@ define("data", ["require", "exports", "measure", "courier", "bitstream", "file",
             this.obj = 6 /* Obj.SUBGRID */;
             this.layer = 4 /* Layer.SUBGRID */;
         }
-        eq(other) { return true; } // idk, this is never used anyway
+        // used to avoid emitting changes on subgrid tool invocation
+        // obviously this is not robust because changing order will break equality
+        // TODO fix it?
+        eq(other) {
+            if (this.padded !== other.padded || this.contents.length !== other.contents.length)
+                return false;
+            for (let i = 0; i < this.contents.length; ++i) {
+                if (this.contents[i].n !== other.contents[i].n || !this.contents[i].tile.eq(other.contents[i].tile))
+                    return false;
+            }
+            return true;
+        }
         serialize(bs) {
             bs.write(1, this.padded ? 1 : 0);
             bs.writeBlob(serializeStamp(this.contents));
@@ -1578,8 +1589,8 @@ define("tools/fallback", ["require", "exports", "tools/tool"], function (require
             this.d = d;
             this.tools[0].ondown(x, y, g, d);
         }
-        onmove(x, y, g) {
-            this.tools[0].onmove(x, y, g);
+        onmove(x, y, g, intermediate) {
+            this.tools[0].onmove(x, y, g, intermediate);
         }
         onup(g) {
             for (let i = 0; i < this.tools.length; ++i) {
@@ -1679,8 +1690,6 @@ define("tools/line", ["require", "exports", "tools/tool", "draw", "data", "measu
                 return;
             let dx = this.x - x;
             let dy = this.y - y;
-            const lx = Math.min(x, this.x);
-            const ly = Math.min(y, this.y);
             this.x = x;
             this.y = y;
             let cx, cy, dir;
@@ -1749,9 +1758,9 @@ define("tools/multi", ["require", "exports", "tools/tool"], function (require, e
             for (const t of this.tools)
                 t.ondown(x, y, g, d);
         }
-        onmove(x, y, g) {
+        onmove(x, y, g, intermediate) {
             for (const t of this.tools)
-                t.onmove(x, y, g);
+                t.onmove(x, y, g, intermediate);
         }
         onup(g) {
             for (const t of this.tools)
@@ -1780,7 +1789,9 @@ define("tools/pan", ["require", "exports", "tools/tool"], function (require, exp
             this.mx = x;
             this.my = y;
         }
-        onmove(x, y, g) {
+        onmove(x, y, g, intermediate) {
+            if (intermediate)
+                return;
             g.view.x += x - this.mx;
             g.view.y += y - this.my;
             g.view.update();
@@ -1818,8 +1829,6 @@ define("tools/poly", ["require", "exports", "tools/tool", "draw", "data", "measu
         constructor(sides, star, spec) {
             var _a;
             super();
-            this.sides = sides;
-            this.star = star;
             this.spec = spec;
             this.repeat = false;
             [this.posmask, this.tiles] = spec.unpack(spec => new Data.PolyTile(sides, star, spec));
@@ -1851,7 +1860,6 @@ define("tools/shape", ["require", "exports", "tools/tool", "draw", "data", "meas
         constructor(shape, spec) {
             var _a;
             super();
-            this.shape = shape;
             this.spec = spec;
             this.repeat = false;
             [this.posmask, this.tiles] = spec.unpack(spec => new Data.ShapeTile(shape, spec));
@@ -1907,7 +1915,11 @@ define("tools/subgrid", ["require", "exports", "tools/tool", "gratility", "dispa
                 page.addEventListener('pageclose', () => {
                     subgrid.dispatch.cleanup();
                     // TODO in principle SubgridTile could contain the prerendered SVG, think about whether it matters
-                    g.data.add(new Data.Change(n, cell, new Data.SubgridTile(cell ? cell.padded : this.padded, subgrid.g.data.listcells())));
+                    const cells = subgrid.g.data.listcells();
+                    const newcell = cells.length ? new Data.SubgridTile(cell ? cell.padded : this.padded, cells) : undefined;
+                    if (!(cell === newcell || (cell !== undefined && newcell !== undefined && cell.eq(newcell)))) {
+                        g.data.add(new Data.Change(n, cell, newcell));
+                    }
                 });
                 return subgrid;
             }, (subgrid, cont) => {
@@ -2094,7 +2106,7 @@ define("tools/wall", ["require", "exports", "tools/tool", "draw", "data", "measu
             const rx = Measure.round(fx, 2, this.x);
             const ry = Measure.round(fy, 2, this.y);
             if (rx === this.x && ry === this.y) {
-                if (!this.arrived && Math.abs(rx - fx) < WallTool.INNER_DIST && Math.abs(rx - fx) < WallTool.INNER_DIST)
+                if (!this.arrived && Math.abs(rx - fx) < WallTool.INNER_DIST && Math.abs(ry - fy) < WallTool.INNER_DIST)
                     this.arrived = true;
                 return;
             }
@@ -2132,7 +2144,11 @@ define("tools/wall", ["require", "exports", "tools/tool", "draw", "data", "measu
                 }
             }
         }
-        onup() { this.isDrawing = undefined; }
+        onup() {
+            const didNothing = this.isDrawing === undefined;
+            this.isDrawing = undefined;
+            return didNothing;
+        }
     }
     // you can be this far outside a cell and not yet trigger a new line
     WallTool.OUTER_DIST = 2 - Math.tan(Math.PI / 8);
@@ -2189,8 +2205,7 @@ define("input", ["require", "exports", "color", "draw", "data", "courier", "tool
     exports.makeGroup = makeGroup;
     exports.objectParam = objectParam;
     class Param {
-        constructor(source, readFunc, writeFunc) {
-            this.source = source;
+        constructor(readFunc, writeFunc) {
             this.readFunc = readFunc;
             this.writeFunc = writeFunc;
             this.hook = () => { };
@@ -2217,7 +2232,7 @@ define("input", ["require", "exports", "color", "draw", "data", "courier", "tool
             this.params = [];
         }
         param(readFunc, writeFunc) {
-            const param = new Param(this, readFunc, writeFunc);
+            const param = new Param(readFunc, writeFunc);
             this.params.push(param);
             return param;
         }
@@ -3412,7 +3427,7 @@ define("menu", ["require", "exports", "stamp", "data", "toolbox", "file", "couri
             const ret = fn(page, cont);
             const btn = document.createElement('button');
             btn.textContent = btnText;
-            btn.addEventListener('click', e => {
+            btn.addEventListener('click', () => {
                 if (cb(ret, cont)) {
                     // this logic is a little tricky, be warned
                     if (menu.popup.classList.contains('nobase') && this.currentPage() === 0)
@@ -3549,7 +3564,7 @@ define("tools/tool", ["require", "exports", "data", "draw", "measure"], function
     class Tool {
         icon() { }
         ondown(x, y, g, d) { }
-        onmove(x, y, g) { }
+        onmove(x, y, g, intermediate) { }
         onup(g) { }
         onclick(g) { return false; }
     }
@@ -3631,7 +3646,7 @@ define("tools/tool", ["require", "exports", "data", "draw", "measure"], function
     }
     exports.SelectTool = SelectTool;
 });
-define("dispatch", ["require", "exports"], function (require, exports) {
+define("dispatch", ["require", "exports", "measure"], function (require, exports, Measure) {
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.Dispatch = void 0;
@@ -3646,26 +3661,34 @@ define("dispatch", ["require", "exports"], function (require, exports) {
             const activeTools = new Set();
             let lastX = 0;
             let lastY = 0;
-            let upd = (e) => {
-                // TODO this moved in here to support gratility as a library usage
-                // but maybe there's a better way
-                const rect = svg.getBoundingClientRect();
-                lastX = (e.clientX - rect.left) / gb.view.zoom() - gb.view.x;
-                lastY = (e.clientY - rect.top) / gb.view.zoom() - gb.view.y;
-            };
             svg.addEventListener('contextmenu', e => e.preventDefault());
             svg.addEventListener('pointermove', e => {
                 if (this.isDisabled())
                     return;
-                upd(e);
+                // TODO this moved in here to support gratility as a library usage
+                // but maybe there's a better way
+                const rect = svg.getBoundingClientRect();
+                const newX = (e.clientX - rect.left) / gb.view.zoom() - gb.view.x;
+                const newY = (e.clientY - rect.top) / gb.view.zoom() - gb.view.y;
+                // vaguely copied from pzpr, move in steps of about a third a halfcell
+                // (pzpr does ~half)
+                const steps = Math.floor((Math.abs(newX - lastX) + Math.abs(newY - lastY)) * 3 / Measure.HALFCELL + 0.9);
+                for (let i = 1; i < steps; ++i) {
+                    for (const t of activeTools)
+                        t.onmove(lastX + (newX - lastX) * i / steps, lastY + (newY - lastY) * i / steps, gb, true);
+                }
+                lastX = newX;
+                lastY = newY;
                 for (const t of activeTools)
-                    t.onmove(lastX, lastY, gb);
+                    t.onmove(lastX, lastY, gb, false);
                 gb.stamp.onmove(lastX, lastY);
             });
             svg.addEventListener('pointerdown', e => {
                 if (this.isDisabled())
                     return;
-                upd(e);
+                const rect = svg.getBoundingClientRect();
+                lastX = (e.clientX - rect.left) / gb.view.zoom() - gb.view.x;
+                lastY = (e.clientY - rect.top) / gb.view.zoom() - gb.view.y;
                 const t = gf.toolbox.mouseTools.get(e.button);
                 if (t === undefined)
                     return;
@@ -3681,7 +3704,7 @@ define("dispatch", ["require", "exports"], function (require, exports) {
                 t[1].onup(gb);
                 activeTools.delete(t[1]);
             });
-            svg.addEventListener('pointerleave', e => {
+            svg.addEventListener('pointerleave', () => {
                 for (const t of activeTools)
                     t.onup(gb);
                 activeTools.clear();
@@ -3772,6 +3795,7 @@ define("lib", ["require", "exports", "stamp", "data", "draw", "gratility", "meas
         svg.style.width = ratio < 1 ? (kwargs.maxh / h * w) + 'px' : kwargs.maxw + 'px';
         svg.style.height = ratio < 1 ? kwargs.maxh + 'px' : (kwargs.maxw / w * h) + 'px';
         svg.style.userSelect = 'none';
+        svg.style.touchAction = 'none';
         return {
             svg, cleanup: () => dispatch.cleanup(),
             set: (newStamp, offset = undefined) => {
