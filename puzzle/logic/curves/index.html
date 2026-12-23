@@ -4,14 +4,28 @@
         <meta charset='utf-8'>
         <meta name='viewport' content='width=device-width'>
         <title>curves</title>
-        <script type='text/javascript' src='require.js'></script>
-        <script type='text/javascript' src='gratility.js'></script>
+        <style>body { font: 12pt sans-serif; } p span { margin: 0 1rem; }</style>
+        <script type='text/javascript' src='gratility-lib.js'></script>
         <script type='text/javascript'>
-            switch (location.search) {
-            case '?2026-12-21':
-            requirejs(['lib'], g => document.body.append(g.create('ggBeAAMGAhAF4ABQYCEAXgAHBgIQBeAAkGAhAF4ACwYCEAXgANBgIQBeAA8GAhAF4AEQYCEAXgATBgIQBeABUGAhAF8AAgYCEAXwAIBgIABfAAoGAgAF8AFgYCEAYQACBgIQBhAAUaIgv/yAAEEAxAAYQAIBgIQBhAAoGAgAGEAFgYCEAYgALBgIABiAA0GAhAGIADwYCEAYgARBgIQBiABMGAhAGIAFQYCEAYwACBgIQBjAAgGAhAGMADAYCAAYwAQBgIQBjABEaVgv/2AAUEAw//UABgQDH/9AAHBAMAAGMAFgYCEAZAAJBgIQBkAAsGAhAGQADQYCEAZAATBgIQBlAAIGAhAGUACgYCAAZQAOBgIQBlABAGAhAGUAEgYCAAZQAUBgIQBlABYGAhAGYAEQYCEAZgAVBgIQBnAAIGAhAGcACgYCAAZwALGj4L/8P//BAMf/xAAAEAxAABnAA4GAhAGcAEAYCEAZwARGnIL/+f/8BAMf/5//4EAx//j//QQDH/+v/9BAMQAAZwAWBgIQBoAAkGAhAGgADwYCAAaAARBgIABpAAIGAhAGkABxpWC//sAAgQDH//AABBAMf/9AAAEAwAAaQAIBgIABpAAoGAhAGkADRo+C//UAAgQDD/9gABBAMQAAaQAOBgIQBpABAGAhAGkAEgYCAAaQAWBgIQBqAAMGAhAGoABQYCEAagAHBgIQBqAAsGAhAGoADQYCAAagATBgIABqABUGAgAGsAAgYCEAawAIBgIABrAAwGAhAGsAEAYCEAawAWBgIQBsAAMGAhAGwABQYCEAbAAJBgIABsAAsGAgAGwAEQYCEAbAATBgIQBsABUGAhAG0AAgYCEAbQAGBgIQBtAAcaPgv/0//8EAx//X//gQDAAAG0ADAYCAAbQAWBgIQBuAAcGAhAG4ACQYCEAbgALBgIQBuAA0GAhAG4ADwYCEAbgARBgIQBuABMGAhAG4AFQYCEAbwACBgIQBvAAoGAhAG8AEwxP4AgAG8AFAYCAAbwAWBgIQBwAAsGAhAHEAAgYCEAcQAMBgIQBxABQGAgAHEAFgYCEAcgADBgIQByAAUGAhAHIABwYCEAcgAJBgIQByAAsGAhAHIADQYCEAcgAPBgIQByABEGAhAHIAEwYCEAcgAVBgIQA=', { cellsize: 20, tools: '*curvedata\nm0::fallback:["line:false,8,2,0","surface:1"]\nm2::shape:0,256,0,[4],2,-1' }).svg));
+            let start;
+            function go(a,b) {
+                document.body.append(Gratility.create(a, { cellsize: 20, tools: `*curvedata\n${b}\nkz::undo:\nkx::redo:` }).svg);
+                start = +new Date();
+                setTimeout(tick, 1000);
             }
+            function tick() {
+                const now = +new Date(), diff = now - start, secs = Math.round(diff / 1000);
+                document.getElementById('timer').textContent = `${Math.floor(secs / 60)}:${secs % 60 < 10 ? '0' : ''}${secs % 60}`;
+                setTimeout(tick, start + 1000*(secs+1) - now);
+            }
+            window.addEventListener('load', () => {
+                switch (location.search) {
+                case '?2026-12-21': go('ggBeAAMGAhAF4ABQYCEAXgAHBgIQBeAAkGAhAF4ACwYCEAXgANBgIQBeAA8GAhAF4AEQYCEAXgATBgIQBeABUGAhAF8AAgYCEAXwAIBgIABfAAoGAgAF8AFgYCEAYQACBgIQBhAAUaIgv/yAAEEAxAAYQAIBgIQBhAAoGAgAGEAFgYCEAYgALBgIABiAA0GAhAGIADwYCEAYgARBgIQBiABMGAhAGIAFQYCEAYwACBgIQBjAAgGAhAGMADAYCAAYwAQBgIQBjABEaVgv/2AAUEAw//UABgQDH/9AAHBAMAAGMAFgYCEAZAAJBgIQBkAAsGAhAGQADQYCEAZAATBgIQBlAAIGAhAGUACgYCAAZQAOBgIQBlABAGAhAGUAEgYCAAZQAUBgIQBlABYGAhAGYAEQYCEAZgAVBgIQBnAAIGAhAGcACgYCAAZwALGj4L/8P//BAMf/xAAAEAxAABnAA4GAhAGcAEAYCEAZwARGnIL/+f/8BAMf/5//4EAx//j//QQDH/+v/9BAMQAAZwAWBgIQBoAAkGAhAGgADwYCAAaAARBgIABpAAIGAhAGkABxpWC//sAAgQDH//AABBAMf/9AAAEAwAAaQAIBgIABpAAoGAhAGkADRo+C//UAAgQDD/9gABBAMQAAaQAOBgIQBpABAGAhAGkAEgYCAAaQAWBgIQBqAAMGAhAGoABQYCEAagAHBgIQBqAAsGAhAGoADQYCAAagATBgIABqABUGAgAGsAAgYCEAawAIBgIABrAAwGAhAGsAEAYCEAawAWBgIQBsAAMGAhAGwABQYCEAbAAJBgIABsAAsGAgAGwAEQYCEAbAATBgIQBsABUGAhAG0AAgYCEAbQAGBgIQBtAAcaPgv/0//8EAx//X//gQDAAAG0ADAYCAAbQAWBgIQBuAAcGAhAG4ACQYCEAbgALBgIQBuAA0GAhAG4ADwYCEAbgARBgIQBuABMGAhAG4AFQYCEAbwACBgIQBvAAoGAhAG8AEwxP4AgAG8AFAYCAAbwAWBgIQBwAAsGAhAHEAAgYCEAcQAMBgIQBxABQGAgAHEAFgYCEAcgADBgIQByAAUGAhAHIABwYCEAcgAJBgIQByAAsGAhAHIADQYCEAcgAPBgIQByABEGAhAHIAEwYCEAcgAVBgIQA=', 'm0::fallback:["line:false,8,2,0","surface:1"]\nm2::shape:0,256,0,[4],2,-1'); break;
+                }
+            });
         </script>
     </head>
-    <body></body>
+    <body>
+        <p><span>[z] undo</span><span>[x] redo</span><span id='timer'>0:00</span></p>
+    </body>
 </html>
